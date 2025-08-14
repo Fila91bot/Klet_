@@ -53,23 +53,30 @@ export function makeSnakeCell(data: Buffer): Cell {
 
 export function flattenSnakeCell(cell: Cell): Buffer {
     let c: Cell | null = cell;
+    const buffers: Buffer[] = [];
 
-    const bitResult = new BitBuilder();
     while (c) {
         const cs = c.beginParse();
         if (cs.remainingBits === 0) {
+            // If no bits but has refs, continue to next cell
+            if (c.refs && c.refs.length > 0) {
+                c = c.refs[0];
+                continue;
+            }
             break;
         }
 
-        const data = cs.loadBits(cs.remainingBits);
-        bitResult.writeBits(data);
-        c = c.refs && c.refs[0];
+        // Ensure we have complete bytes (bits % 8 === 0)
+        if (cs.remainingBits % 8 !== 0) {
+            throw new Error(`Invalid snake cell: remaining bits (${cs.remainingBits}) is not divisible by 8`);
+        }
+
+        const buffer = cs.loadBuffer(cs.remainingBits / 8);
+        buffers.push(buffer);
+        c = c.refs && c.refs.length > 0 ? c.refs[0] : null;
     }
 
-    const endBits = bitResult.build();
-    const reader = new BitReader(endBits);
-
-    return reader.loadBuffer(reader.remaining / 8);
+    return Buffer.concat(buffers);
 }
 
 function bufferToChunks(buff: Buffer, chunkSize: number) {
