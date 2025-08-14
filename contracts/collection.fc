@@ -54,7 +54,8 @@ slice calculate_nft_item_address(int wc, cell state_init) {
         cs~load_uint(128),
         cs~load_uint(256)
     );
-    ufits(expire - now(), 10);
+    int time_diff = expire - now();
+    throw_unless(26, (expire > now()) & (time_diff < 1024));  ;; ensure expire is in future and within valid range
     throw_unless(25, (rseed == ctx_seed) & (rdata1 == rdata2));
     ;; Proof of Work correct
 
@@ -93,8 +94,14 @@ slice calculate_nft_item_address(int wc, cell state_init) {
     accept_message();
     int factor = muldivr(delta, 1 << 128, ctx_target_delta);
     int max_complexity = (1 << ctx_max_cpl);
+    throw_unless(31, ctx_pow_complexity > 0);  ;; prevent division by zero
     int max_factor = muldiv(max_complexity, 1 << 128, ctx_pow_complexity);
-    ctx_pow_complexity = (max_factor < factor ? max_complexity : muldivr(ctx_pow_complexity, factor, 1 << 128));
+    if (max_factor < factor) {
+        ctx_pow_complexity = max_complexity;
+    } else {
+        ctx_pow_complexity = muldivr(ctx_pow_complexity, factor, 1 << 128);
+        ctx_pow_complexity = min(max(ctx_pow_complexity, 1 << ctx_min_cpl), max_complexity);  ;; ensure bounds
+    }
     ctx_last_success = time - ctx_target_delta;
     store_base_data();
 }
